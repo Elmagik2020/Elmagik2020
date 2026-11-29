@@ -115,8 +115,19 @@ $('technicianApplicationForm').addEventListener('submit',async e=>{
     if(login.error)throw new Error('هذا البريد لديه حساب بالفعل، لكن كلمة المرور المدخلة غير صحيحة أو لم يتم تأكيد البريد. استخدم زر «لدي حساب بالفعل / نسيت كلمة المرور» لاستعادة كلمة المرور، ثم أعد إرسال الطلب. لا تنشئ حسابًا جديدًا.');
     session=login.data.session;
    }else if(!signup.data.session){
-    showMessage('joinMessage','تم إنشاء حساب البريد بنجاح، لكن طلب الانضمام لم يُرسل بعد. افتح رسالة تأكيد البريد من صندوق الوارد أو الرسائل غير المرغوب فيها، ثم ارجع إلى صفحة التطبيق وأرسل طلب الانضمام مرة أخرى بنفس البريد وكلمة المرور. لا تعاود إنشاء الحساب.','ok');
-    return;
+    // Supabase may return a successful-looking empty signup response for an email that already exists.
+    // Try signing in with the supplied password before treating this as a brand-new unconfirmed account.
+    const login=await db.auth.signInWithPassword({email,password});
+    if(!login.error&&login.data?.session){
+     session=login.data.session;
+    }else if(String(login.error?.message||'').toLowerCase().includes('email not confirmed')){
+     const resend=await db.auth.resend({type:'signup',email,options:{emailRedirectTo:'https://elmagikcool.vercel.app/app.html?view=join'}});
+     if(resend.error)throw new Error('الحساب موجود لكن لم يتم تأكيد البريد، وتعذر إعادة إرسال رسالة التأكيد: '+resend.error.message);
+     showMessage('joinMessage','الحساب موجود لكن البريد لم يتم تأكيده. أعدنا إرسال رسالة التأكيد الآن. افحص الوارد والرسائل غير المرغوب فيها، ثم ارجع لنفس النموذج بعد الضغط على رابط التأكيد.','ok');
+     return;
+    }else{
+     throw new Error('هذا البريد لديه حساب بالفعل. استخدم كلمة المرور الحالية أو استعدها من زر «لدي حساب بالفعل / نسيت كلمة المرور»، ثم أرسل طلب الانضمام. لا تنشئ حسابًا جديدًا.');
+    }
    }else session=signup.data.session;
   }
   if(!session?.user?.id)throw new Error('تعذر تأكيد حسابك. سجّل الدخول بعد تأكيد البريد الإلكتروني ثم أعد إرسال الطلب.');
