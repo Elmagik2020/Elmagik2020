@@ -58,6 +58,8 @@ async function sendOrderChatMessage(event,orderId){
 function selectedType(){return document.querySelector('input[name="requestType"]:checked')?.value||'immediate';}
 function setView(name){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===name));['customer','technician','manager','join'].forEach(v=>$(v+'View').classList.toggle('hide',v!==name));}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+// بعد تأكيد بريد الفني، أعده مباشرة إلى نموذج الانضمام بدل صفحة طلب خدمة العملاء.
+if(new URLSearchParams(window.location.search).get('view')==='join')setView('join');
 $('category').addEventListener('change',()=>{
  const list=catalog[$('category').value]||[];const select=$('serviceName');select.innerHTML='<option value="">اختر نوع الخدمة</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('');select.disabled=!list.length;
 });
@@ -104,7 +106,7 @@ $('technicianApplicationForm').addEventListener('submit',async e=>{
   // لو فيه جلسة محفوظة لحساب آخر (مثلاً المدير) لا نستخدمها لتقديم طلب الفني.
   if(session&&session.user?.email?.toLowerCase()!==email){await db.auth.signOut();session=null;}
   if(!session){
-   const signup=await db.auth.signUp({email,password,options:{data:{display_name:$('joinName').value.trim()},emailRedirectTo:'https://elmagikcool.vercel.app/app.html'}});
+   const signup=await db.auth.signUp({email,password,options:{data:{display_name:$('joinName').value.trim()},emailRedirectTo:'https://elmagikcool.vercel.app/app.html?view=join'}});
    if(signup.error){
     const msg=String(signup.error.message||'');
     const alreadyRegistered=/already registered|already exists|user exists/i.test(msg);
