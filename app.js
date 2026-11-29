@@ -95,11 +95,10 @@ $('technicianApplicationForm').addEventListener('submit',async e=>{
   const email=$('joinEmail').value.trim().toLowerCase(),password=$('joinPassword').value;
   const specialties=Array.from($('joinSpecialties').selectedOptions).map(o=>o.value);
   if(!specialties.length)throw new Error('اختر تخصصًا واحدًا على الأقل.');
-  const idFront=$('joinIdFront').files[0],idBack=$('joinIdBack').files[0];
-  if(!idFront||!idBack)throw new Error('ارفع صورة الوجه الأمامي والخلفي للبطاقة.');
-  if(!$('joinIdConsent').checked)throw new Error('يجب الموافقة على استخدام صور البطاقة للتحقق من الهوية.');
-  const allowed=['image/jpeg','image/png','image/webp'];
-  for(const f of [idFront,idBack]){if(!allowed.includes(f.type))throw new Error('صور البطاقة يجب أن تكون JPG أو PNG أو WEBP.');if(f.size>5*1024*1024)throw new Error('حجم كل صورة يجب ألا يتجاوز 5 ميجابايت.');}
+  const idFront=$('joinIdFront').files[0]||null,idBack=$('joinIdBack').files[0]||null;
+  if(!$('joinIdConsent').checked)throw new Error('وافق على سياسة خصوصية الصور لإكمال الطلب.');
+  const images=[idFront,idBack].filter(Boolean);
+  for(const f of images){if(!f.type.startsWith('image/'))throw new Error('الملف المرفق يجب أن يكون صورة.');if(f.size>10*1024*1024)throw new Error('حجم كل صورة يجب ألا يتجاوز 10 ميجابايت.');}
   const experience=Number($('joinExperience').value);
   if(!Number.isInteger(experience)||experience<0||experience>60)throw new Error('أدخل عدد سنوات خبرة صحيحًا.');
   let {data:{session}}=await db.auth.getSession();
@@ -134,16 +133,17 @@ $('technicianApplicationForm').addEventListener('submit',async e=>{
   const {data:existing}=await db.from('technician_applications').select('status').eq('user_id',session.user.id).maybeSingle();
   if(existing){await db.auth.signOut();showMessage('joinMessage',existing.status==='pending'?'طلبك موجود بالفعل وهو بانتظار مراجعة الإدارة.':existing.status==='approved'?'تم قبول طلبك بالفعل. استخدم بوابة دخول الفني.':'سبق مراجعة طلبك. تواصل مع الإدارة إذا أردت إعادة التقديم.','ok');return;}
   const bucket=db.storage.from('technician-id-documents');
-  const ext=f=>f.type==='image/jpeg'?'jpg':f.type==='image/png'?'png':'webp';
-  const idFrontPath=session.user.id+'/front-'+Date.now()+'.'+ext(idFront);
-  const idBackPath=session.user.id+'/back-'+Date.now()+'.'+ext(idBack);
-  const upFront=await bucket.upload(idFrontPath,idFront,{contentType:idFront.type,upsert:false});
-  if(upFront.error)throw new Error('تعذر رفع الوجه الأمامي للبطاقة: '+upFront.error.message);
-  const upBack=await bucket.upload(idBackPath,idBack,{contentType:idBack.type,upsert:false});
-  if(upBack.error){await bucket.remove([idFrontPath]);throw new Error('تعذر رفع الوجه الخلفي للبطاقة: '+upBack.error.message);}
-  const payload={user_id:session.user.id,display_name:$('joinName').value.trim(),email,phone:$('joinPhone').value.trim(),governorate:$('joinGovernorate').value.trim(),area:$('joinArea').value.trim(),specialties,years_experience:experience,notes:$('joinNotes').value.trim()||null,id_front_path:idFrontPath,id_back_path:idBackPath,status:'pending'};
-  const {error}=await db.from('technician_applications').insert(payload);
-  if(error){await bucket.remove([idFrontPath,idBackPath]);throw error;}
+  const stamp=Date.now();
+  const ext=f=>{const match=(f.name||'').match(/\\.([a-zA-Z0-9]{2,8})$/);return match?match[1].toLowerCase():(f.type==='image/jpeg'?'jpg':f.type==='image/png'?'png':f.type==='image/webp'?'webp':'img');};
+  let idFrontPath=null,idBackPath=null;
+  const uploaded=[];
+  try{
+   if(idFront){idFrontPath=session.user.id+'/image-'+stamp+'-1.'+ext(idFront);const r=await bucket.upload(idFrontPath,idFront,{contentType:idFront.type||undefined,upsert:false});if(r.error)throw new Error('تعذر رفع الصورة الأولى: '+r.error.message);uploaded.push(idFrontPath);}
+   if(idBack){idBackPath=session.user.id+'/image-'+stamp+'-2.'+ext(idBack);const r=await bucket.upload(idBackPath,idBack,{contentType:idBack.type||undefined,upsert:false});if(r.error)throw new Error('تعذر رفع الصورة الإضافية: '+r.error.message);uploaded.push(idBackPath);}
+   const payload={user_id:session.user.id,display_name:$('joinName').value.trim(),email,phone:$('joinPhone').value.trim(),governorate:$('joinGovernorate').value.trim(),area:$('joinArea').value.trim(),specialties,years_experience:experience,notes:$('joinNotes').value.trim()||null,id_front_path:idFrontPath,id_back_path:idBackPath,status:'pending'};
+   const {error}=await db.from('technician_applications').insert(payload);
+   if(error)throw error;
+  }catch(uploadOrInsertError){if(uploaded.length)await bucket.remove(uploaded);throw uploadOrInsertError;}
   await db.auth.signOut();
   $('technicianApplicationForm').reset();
   showMessage('joinMessage','وصل طلب انضمامك بنجاح. حسابك الآن بانتظار مراجعة الإدارة، ولن تتمكن من استقبال الطلبات إلا بعد الموافقة.','ok');
