@@ -188,36 +188,51 @@ $('managerForgotBtn').addEventListener('click',async()=>{
  finally{btn.disabled=false;btn.textContent='إنشاء / استعادة كلمة المرور';}
 });
 let recoveryRole='unknown';
-const recoveryRoleHint=new URLSearchParams(window.location.search).get('recovery_role')||localStorage.getItem('elmagik-recovery-role');
+const recoveryParams=new URLSearchParams(window.location.search);
+const recoveryRoleHint=recoveryParams.get('recovery_role')||localStorage.getItem('elmagik-recovery-role');
+const recoveryUrlMarker=recoveryParams.has('recovery_role')||new URLSearchParams(window.location.hash.slice(1)).get('type')==='recovery';
+let recoveryFormShown=false;
+async function showRecoveryForm(session){
+ if(recoveryFormShown||!session?.user)return;
+ let role=recoveryRoleHint==='technician'?'technician':recoveryRoleHint==='admin'?'admin':'unknown';
+ if(role==='unknown'){
+  const uid=session.user.id;
+  const [{data:admin},{data:tech}]=await Promise.all([
+   db.from('admins').select('user_id').eq('user_id',uid).maybeSingle(),
+   db.from('technicians').select('user_id,active').eq('user_id',uid).maybeSingle()
+  ]);
+  role=admin?'admin':tech?'technician':'unknown';
+ }
+ if(role==='unknown'){
+  showMessage('techMessage','تم التحقق من رابط الاستعادة، لكن تعذر تحديد بوابة الحساب. ارجع إلى صفحة الدخول التي طلبت منها الرابط.','err');
+  return;
+ }
+ recoveryRole=role;
+ recoveryFormShown=true;
+ if(role==='technician'){
+  setView('technician');
+  $('techResetPanel').classList.remove('hide');
+  $('techLogin').classList.add('hide');
+  showMessage('techResetMessage','تم التحقق من رابط استعادة حساب الفني. أدخل كلمة المرور الجديدة.','ok');
+ }else{
+  setView('manager');
+  $('managerResetPanel').classList.remove('hide');
+  $('managerLogin').classList.add('hide');
+  showMessage('managerResetMessage','تم التحقق من رابط استعادة حساب الإدارة. أدخل كلمة المرور الجديدة.','ok');
+ }
+}
 db.auth.onAuthStateChange((event,session)=>{
- if(event==='PASSWORD_RECOVERY'&&session?.user){
-  Promise.resolve().then(async()=>{
-   const uid=session.user.id;
-   const [{data:admin,error:adminError},{data:tech,error:techError}]=await Promise.all([
-    db.from('admins').select('user_id').eq('user_id',uid).maybeSingle(),
-    db.from('technicians').select('user_id,active').eq('user_id',uid).maybeSingle()
-   ]);
-   if(adminError)throw adminError;
-   if(techError)throw techError;
-   const isAdmin=Boolean(admin),isTechnician=Boolean(tech?.active);
-   recoveryRole=recoveryRoleHint==='admin'&&isAdmin?'admin':recoveryRoleHint==='technician'&&isTechnician?'technician':isAdmin&&!isTechnician?'admin':isTechnician&&!isAdmin?'technician':'unknown';
-   if(recoveryRole==='admin'){
-    setView('manager');
-    $('managerResetPanel').classList.remove('hide');
-    $('managerLogin').classList.add('hide');
-    showMessage('managerResetMessage','تم التحقق من رابط استعادة حساب الإدارة. أدخل كلمة المرور الجديدة.','ok');
-   }else if(recoveryRole==='technician'){
-    setView('technician');
-    $('techResetPanel').classList.remove('hide');
-    $('techLogin').classList.add('hide');
-    showMessage('techResetMessage','تم التحقق من رابط استعادة حساب الفني. أدخل كلمة المرور الجديدة.','ok');
-   }else{
-    await db.auth.signOut();
-    showMessage('techMessage','هذا الحساب له صلاحيتا المدير والفني. اطلب رابط استعادة جديدًا من بوابة الدخول المطلوبة حتى نحدد الدور الصحيح.','err');
-   }
-  }).catch(err=>showMessage('techMessage','تعذر تحديد نوع الحساب: '+(err.message||'حاول مرة أخرى.'),'err'));
+ if(event==='PASSWORD_RECOVERY'||(event==='INITIAL_SESSION'&&recoveryUrlMarker&&session?.user)){
+  Promise.resolve().then(()=>showRecoveryForm(session)).catch(err=>showMessage('techMessage','تعذر فتح نموذج الاستعادة: '+(err.message||'حاول مرة أخرى.'),'err'));
  }
 });
+// احتياطًا: قد يصل حدث الاستعادة قبل تسجيل المستمع؛ افحص الجلسة الموجودة مع رابط الاستعادة.
+if(recoveryUrlMarker){
+ db.auth.getSession().then(({data,error})=>{
+  if(error)throw error;
+  if(data?.session) return showRecoveryForm(data.session);
+ }).catch(err=>showMessage('techMessage','تعذر التحقق من رابط الاستعادة: '+(err.message||'اطلب رابطًا جديدًا.'),'err'));
+}
 async function saveRecoveryPassword(formId,newId,confirmId,buttonId,messageId){
  const password=$(newId).value,confirm=$(confirmId).value,btn=$(buttonId);
  if(password.length<8){showMessage(messageId,'كلمة المرور يجب ألا تقل عن 8 أحرف.','err');return;}
