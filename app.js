@@ -64,7 +64,7 @@ function setManagerTabVisible(visible){
 }
 function selectedType(){return document.querySelector('input[name="requestType"]:checked')?.value||'immediate';}
 function setView(name){
- if(name==='manager'&&!adminPortalRequested&&activeRole!=='admin'&&recoveryRole!=='admin')name='customer';
+ if(name==='manager'&&!adminPortalRequested&&activeRole!=='admin')name='customer';
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
  ['customer','technician','manager','join'].forEach(v=>$(v+'View').classList.toggle('hide',v!==name));
 }
