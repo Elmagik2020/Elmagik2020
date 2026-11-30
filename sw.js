@@ -1,5 +1,5 @@
-const CACHE='elmagik-app-shell-v18';
-const SHELL=['./app.html','./app.js','./workflow.js','./manifest.webmanifest','./assets/app-icon.svg'];
+const CACHE='elmagik-app-shell-v19';
+const SHELL=['./app.html','./admin.html','./app.js','./workflow.js','./manifest.webmanifest','./assets/app-icon.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 // Network-first: users always get the latest files when online; cache is only the offline fallback.
