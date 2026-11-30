@@ -26,7 +26,7 @@
 <nav class="tabs" aria-label="أقسام التطبيق">
 <button class="tab active" data-view="customer">طلب خدمة</button>
 <button class="tab" data-view="technician">دخول الفني</button>
-<button class="tab" data-view="manager">الإدارة</button>
+<button class="tab hide" id="managerTab" data-view="manager" aria-hidden="true">الإدارة</button>
 <button class="tab" data-view="join">انضم كفني</button>
 </nav>
 <section id="customerView" class="panel">
@@ -65,7 +65,7 @@
 </form>
 <div id="techResetMessage" class="small" aria-live="polite"></div>
 </div>
-<div id="techDashboard" class="hide"><div class="order-head"><b>الطلبات المسندة إليك</b><button class="btn alt" id="techLogout">تسجيل الخروج</button></div><div id="techOrders"></div></div>
+<div id="techDashboard" class="hide"><div class="order-head"><b>الطلبات المسندة إليك</b><div><button class="btn alt" type="button" id="techChangePasswordToggle" aria-expanded="false">تغيير كلمة المرور</button> <button class="btn alt" id="techLogout">تسجيل الخروج</button></div></div><section id="techChangePasswordPanel" class="panel hide" style="margin:12px 0"><h3>تغيير كلمة المرور</h3><p class="sub">لن تظهر الحقول إلا بعد الضغط على زر تغيير كلمة المرور.</p><form id="techChangePasswordForm" class="grid"><div class="field wide"><label for="techCurrentPassword">كلمة المرور الحالية</label><input id="techCurrentPassword" type="password" required autocomplete="current-password"></div><div class="field"><label for="techChangeNewPassword">كلمة المرور الجديدة</label><input id="techChangeNewPassword" type="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label for="techChangeConfirmPassword">تأكيد كلمة المرور الجديدة</label><input id="techChangeConfirmPassword" type="password" minlength="8" required autocomplete="new-password"></div><div class="wide"><button class="btn" id="techChangePasswordSave" type="submit">حفظ كلمة المرور</button></div></form><div id="techChangePasswordMessage" class="small" aria-live="polite"></div></section><div id="techOrders"></div></div>
 <div id="techMessage" class="small" aria-live="polite"></div>
 </section>
 <section id="managerView" class="panel hide">
