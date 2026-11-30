@@ -55,11 +55,25 @@ async function sendOrderChatMessage(event,orderId){
  finally{if(button){button.disabled=false;button.textContent='إرسال الرسالة';}}
 }
 
+const pageParams=new URLSearchParams(window.location.search);
+const adminPortalRequested=pageParams.get('portal')==='admin';
+function setManagerTabVisible(visible){
+ const tab=$('managerTab');if(!tab)return;
+ tab.classList.toggle('hide',!visible);tab.setAttribute('aria-hidden',visible?'false':'true');
+ if(!visible&&document.querySelector('.tab.active')?.dataset.view==='manager')setView('customer');
+}
 function selectedType(){return document.querySelector('input[name="requestType"]:checked')?.value||'immediate';}
-function setView(name){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===name));['customer','technician','manager','join'].forEach(v=>$(v+'View').classList.toggle('hide',v!==name));}
+function setView(name){
+ if(name==='manager'&&!adminPortalRequested&&activeRole!=='admin'&&recoveryRole!=='admin')name='customer';
+ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
+ ['customer','technician','manager','join'].forEach(v=>$(v+'View').classList.toggle('hide',v!==name));
+}
+setManagerTabVisible(false);
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
+// الإدارة لا تظهر في واجهة العميل أو الفني. الدخول الأول للإدارة يكون عبر رابط البوابة المخصص.
+if(adminPortalRequested)setView('manager');
 // بعد تأكيد بريد الفني، أعده مباشرة إلى نموذج الانضمام بدل صفحة طلب خدمة العملاء.
-if(new URLSearchParams(window.location.search).get('view')==='join')setView('join');
+if(pageParams.get('view')==='join')setView('join');
 $('category').addEventListener('change',()=>{
  const list=catalog[$('category').value]||[];const select=$('serviceName');select.innerHTML='<option value="">اختر نوع الخدمة</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('');select.disabled=!list.length;
 });
@@ -259,6 +273,7 @@ async function showRecoveryForm(session){
   $('techLogin').classList.add('hide');
   showMessage('techResetMessage','تم التحقق من رابط استعادة حساب الفني. أدخل كلمة المرور الجديدة.','ok');
  }else{
+  setManagerTabVisible(true);
   setView('manager');
   $('managerResetPanel').classList.remove('hide');
   $('managerLogin').classList.add('hide');
@@ -345,10 +360,12 @@ async function restoreSavedSession(){
   if(!role)return;
   activeUser=session.user;activeRole=role;
   if(role==='admin'){
+   setManagerTabVisible(true);
    $('managerLogin').classList.add('hide');$('managerDashboard').classList.remove('hide');
    watchTechnicianApplications();
    await loadManagerOrders();await loadManagerApplications();if(window.__elmagikRefreshWorkflow)await window.__elmagikRefreshWorkflow();showMessage('managerMessage','تم استعادة جلسة الإدارة المحفوظة على هذا الجهاز.');
   }else{
+   setManagerTabVisible(false);
    $('techLogin').classList.add('hide');$('techDashboard').classList.remove('hide');
    await loadTechOrders();showMessage('techMessage','تم استعادة جلسة الفني المحفوظة على هذا الجهاز.');
   }
@@ -356,13 +373,13 @@ async function restoreSavedSession(){
 }
 $('managerLoginBtn').addEventListener('click',async()=>{
  const btn=$('managerLoginBtn');btn.disabled=true;
- try{const role=await login($('managerEmail').value,$('managerPassword').value,'managerMessage','admin');if(role!=='admin'){await logout();throw new Error('الحساب ليس حساب مدير.');}$('managerLogin').classList.add('hide');$('managerDashboard').classList.remove('hide');watchTechnicianApplications();await loadManagerOrders();showMessage('managerMessage','تم تسجيل الدخول بنجاح.');await loadManagerApplications();if(window.__elmagikRefreshWorkflow)await window.__elmagikRefreshWorkflow();}
+ try{const role=await login($('managerEmail').value,$('managerPassword').value,'managerMessage','admin');if(role!=='admin'){await logout();throw new Error('الحساب ليس حساب مدير.');}setManagerTabVisible(true);$('managerLogin').classList.add('hide');$('managerDashboard').classList.remove('hide');watchTechnicianApplications();await loadManagerOrders();showMessage('managerMessage','تم تسجيل الدخول بنجاح.');await loadManagerApplications();if(window.__elmagikRefreshWorkflow)await window.__elmagikRefreshWorkflow();}
  catch(err){showMessage('managerMessage',err.message,'err');}
  finally{btn.disabled=false;}
 });
 $('techLoginBtn').addEventListener('click',async()=>{
  const btn=$('techLoginBtn');btn.disabled=true;
- try{const role=await login($('techEmail').value,$('techPassword').value,'techMessage','technician');if(role!=='technician'){await logout();throw new Error('الحساب ليس حساب فني.');}$('techLogin').classList.add('hide');$('techDashboard').classList.remove('hide');await loadTechOrders();showMessage('techMessage','تم تسجيل الدخول بنجاح.');}
+ try{const role=await login($('techEmail').value,$('techPassword').value,'techMessage','technician');if(role!=='technician'){await logout();throw new Error('الحساب ليس حساب فني.');}setManagerTabVisible(false);$('techLogin').classList.add('hide');$('techDashboard').classList.remove('hide');await loadTechOrders();showMessage('techMessage','تم تسجيل الدخول بنجاح.');}
  catch(err){showMessage('techMessage',err.message,'err');}
  finally{btn.disabled=false;}
 });
@@ -580,10 +597,37 @@ async function saveTechOrder(id){
  showMessage('techMessage','تم تحديث حالة الطلب.');await loadTechOrders();
 }
 async function logout(){
- await db.auth.signOut();activeUser=null;activeRole=null;
+ await db.auth.signOut();activeUser=null;activeRole=null;localStorage.removeItem('elmagik-last-role');
+ setManagerTabVisible(false);
  $('managerDashboard').classList.add('hide');$('managerLogin').classList.remove('hide');$('managerPassword').value='';
  $('techDashboard').classList.add('hide');$('techLogin').classList.remove('hide');$('techPassword').value='';
+ $('techChangePasswordPanel').classList.add('hide');$('techChangePasswordToggle').setAttribute('aria-expanded','false');
 }
+$('techChangePasswordToggle').addEventListener('click',()=>{
+ const panel=$('techChangePasswordPanel'),open=panel.classList.contains('hide');
+ panel.classList.toggle('hide',!open);$('techChangePasswordToggle').setAttribute('aria-expanded',open?'true':'false');
+ if(open)$('techCurrentPassword').focus();
+});
+$('techChangePasswordForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const current=$('techCurrentPassword').value,next=$('techChangeNewPassword').value,confirm=$('techChangeConfirmPassword').value,btn=$('techChangePasswordSave');
+ if(next.length<8){showMessage('techChangePasswordMessage','كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف.','err');return;}
+ if(next!==confirm){showMessage('techChangePasswordMessage','تأكيد كلمة المرور غير مطابق.','err');return;}
+ if(current===next){showMessage('techChangePasswordMessage','اختر كلمة مرور مختلفة عن الحالية.','err');return;}
+ btn.disabled=true;btn.textContent='جارٍ تغيير كلمة المرور...';
+ try{
+  const {data:{user},error:userError}=await db.auth.getUser();
+  if(userError||!user||activeRole!=='technician')throw new Error('يجب تسجيل الدخول بحساب الفني أولًا.');
+  if(!user.email)throw new Error('لا يوجد بريد إلكتروني مرتبط بحساب الفني. تواصل مع الإدارة.');
+  const {error:verifyError}=await db.auth.signInWithPassword({email:user.email,password:current});
+  if(verifyError)throw new Error('كلمة المرور الحالية غير صحيحة.');
+  const {error:updateError}=await db.auth.updateUser({password:next});
+  if(updateError)throw updateError;
+  $('techChangePasswordForm').reset();
+  showMessage('techChangePasswordMessage','تم تغيير كلمة المرور بنجاح.','ok');
+ }catch(err){showMessage('techChangePasswordMessage','تعذر تغيير كلمة المرور: '+(err.message||'حاول مرة أخرى.'),'err');}
+ finally{btn.disabled=false;btn.textContent='حفظ كلمة المرور';}
+});
 $('managerLogout').addEventListener('click',logout);$('techLogout').addEventListener('click',logout);
 restoreSavedSession();
 document.querySelectorAll('[data-manager-section]').forEach(button=>button.addEventListener('click',()=>{
