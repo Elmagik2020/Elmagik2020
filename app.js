@@ -56,7 +56,7 @@ async function sendOrderChatMessage(event,orderId){
 }
 
 const pageParams=new URLSearchParams(window.location.search);
-const adminPortalRequested=pageParams.get('portal')==='admin';
+const adminPortalRequested=pageParams.get('portal')==='admin'||pageParams.get('recovery_role')==='admin';
 function setManagerTabVisible(visible){
  const tab=$('managerTab');if(!tab)return;
  tab.classList.toggle('hide',!visible);tab.setAttribute('aria-hidden',visible?'false':'true');
