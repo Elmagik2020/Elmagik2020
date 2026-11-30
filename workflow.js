@@ -176,7 +176,11 @@ function injectManagerPanel() {
     <div id="managerWorkflowOrders"></div>
     <hr style="border-color:#126eaa;margin:18px 0">
     <h2>محادثات العملاء</h2><p class="sub">اختر طلبًا لعرض المحادثة والرد على العميل.</p><div id="managerChatPicker"></div>
-    <div id="managerChatBox" class="hide"><div class="order-head"><b id="managerChatTitle"></b><button id="managerCloseChat" class="btn alt">إغلاق المحادثة</button></div><div id="managerChatMessages" class="wf-chat"></div><form id="managerChatForm" class="grid"><div class="field wide"><label for="managerChatText">رد الإدارة</label><textarea id="managerChatText" class="wf-input" maxlength="2000" required></textarea></div><div class="wide"><button class="btn" type="submit">إرسال الرد</button></div></form></div>`;
+    <div id="managerChatBox" class="hide"><div class="order-head"><b id="managerChatTitle"></b><button id="managerCloseChat" class="btn alt">إغلاق المحادثة</button></div><div id="managerChatMessages" class="wf-chat"></div><form id="managerChatForm" class="grid"><div class="field wide"><label for="managerChatText">رد الإدارة</label><textarea id="managerChatText" class="wf-input" maxlength="2000" required></textarea></div><div class="wide"><button class="btn" type="submit">إرسال الرد</button></div></form></div>
+    <hr style="border-color:#126eaa;margin:18px 0">
+    <h2>سجلات المنصة</h2><div class="wf-tabs"><button data-manager-directory="technicians">إدارة الفنيين</button><button data-manager-directory="customers">إدارة العملاء</button></div>
+    <section id="managerTechniciansDirectory" class="hide"><p class="sub">بيانات الفنيين المعتمدين وحالة التفعيل وعدد الطلبات المسندة. الإسناد نفسه متاح من تفاصيل كل طلب.</p><div id="managerTechniciansList"></div></section>
+    <section id="managerCustomersDirectory" class="hide"><p class="sub">سجل العملاء مجمّع برقم الموبايل، ويعرض جميع الطلبات المسجلة بهذا الرقم وتفاصيل كل طلب.</p><div id="managerCustomersList"></div></section>`;
   $('managerDashboard').appendChild(section);
   section.querySelectorAll('[data-wf-filter]').forEach(b=>b.addEventListener('click',()=>{
     managerFilter=b.dataset.wfFilter;
@@ -185,6 +189,14 @@ function injectManagerPanel() {
   }));
   $('managerCloseChat').addEventListener('click',()=>{$('managerChatBox').classList.add('hide');closeChannel();});
   $('managerChatForm').addEventListener('submit',sendAdminMessage);
+  section.querySelectorAll('[data-manager-directory]').forEach(b=>b.addEventListener('click',()=>{
+    const target=b.dataset.managerDirectory;
+    $('managerTechniciansDirectory').classList.toggle('hide',target!=='technicians');
+    $('managerCustomersDirectory').classList.toggle('hide',target!=='customers');
+    section.querySelectorAll('[data-manager-directory]').forEach(x=>x.classList.toggle('active',x===b));
+    if(target==='technicians')loadManagerTechnicians();
+    if(target==='customers')loadManagerCustomers();
+  }));
   loadWorkflowOrders();
 }
 async function loadWorkflowOrders() {
@@ -202,6 +214,62 @@ async function loadWorkflowOrders() {
   const picker=$('managerChatPicker');
   picker.innerHTML='<div class="grid">'+(data||[]).map(o=>'<div><button class="btn alt" style="width:100%;margin:3px" data-pick-chat="'+esc(o.id)+'" data-code="'+esc(o.display_code)+'">'+esc(o.display_code)+' · '+esc(o.customer_name)+'</button></div>').join('')+'</div>';
   picker.querySelectorAll('[data-pick-chat]').forEach(b=>b.addEventListener('click',()=>openManagerChat(b.dataset.pickChat,b.dataset.code)));
+}
+async function loadManagerTechnicians(){
+ const root=$('managerTechniciansList');if(!root||!activeAdmin())return;
+ root.innerHTML='<p class="small">جارٍ تحميل بيانات الفنيين...</p>';
+ const [techResult,appResult,orderResult]=await Promise.all([
+  supabase.from('technicians').select('user_id,display_name,phone,active,created_at').order('created_at',{ascending:false}),
+  supabase.from('technician_applications').select('user_id,email,governorate,area,specialties,years_experience,status,created_at'),
+  supabase.from('service_orders').select('assigned_technician')
+ ]);
+ const failure=techResult.error||appResult.error||orderResult.error;
+ if(failure){root.textContent='تعذر تحميل سجل الفنيين: '+failure.message;return;}
+ const apps=new Map((appResult.data||[]).map(a=>[a.user_id,a]));
+ const counts=new Map();
+ (orderResult.data||[]).forEach(o=>{if(o.assigned_technician)counts.set(o.assigned_technician,(counts.get(o.assigned_technician)||0)+1);});
+ if(!techResult.data?.length){root.textContent='لا يوجد فنيون معتمدون حتى الآن. راجع طلبات الانضمام أولًا.';return;}
+ root.innerHTML=techResult.data.map(t=>{
+  const a=apps.get(t.user_id)||{};
+  return '<article class="order-card"><div class="order-head"><b>'+esc(t.display_name)+'</b><span class="pill">'+(t.active?'فني نشط':'موقوف')+'</span></div><p>الهاتف: '+esc(t.phone)+'<br>البريد: '+esc(a.email||'غير مسجل')+'<br>المحافظة والمنطقة: '+esc([a.governorate,a.area].filter(Boolean).join(' – ')||'غير مسجل')+'</p><p>التخصصات: '+esc((a.specialties||[]).join('، ')||'غير مسجلة')+'<br>الخبرة: '+esc(a.years_experience??'—')+' سنة<br>عدد الطلبات المسندة: '+(counts.get(t.user_id)||0)+'</p><button class="btn '+(t.active?'alt':'green')+'" data-toggle-technician="'+esc(t.user_id)+'" data-next-active="'+(!t.active)+'">'+(t.active?'إيقاف استقبال الطلبات':'إعادة تفعيل الفني')+'</button></article>';
+ }).join('');
+ root.querySelectorAll('[data-toggle-technician]').forEach(b=>b.addEventListener('click',()=>setTechnicianActive(b.dataset.toggleTechnician,b.dataset.nextActive==='true',b)));
+}
+async function setTechnicianActive(userId,active,button){
+ if(button){button.disabled=true;button.textContent='جارٍ تحديث الحالة...';}
+ try{
+  const {data:{user},error:userError}=await supabase.auth.getUser();
+  if(userError)throw userError;
+  if(!user)throw new Error('جلسة الإدارة غير متصلة.');
+  const {data:admin,error:adminError}=await supabase.from('admins').select('user_id').eq('user_id',user.id).maybeSingle();
+  if(adminError)throw adminError;
+  if(!admin)throw new Error('لا توجد صلاحية لتعديل حالة الفني.');
+  const {error}=await supabase.from('technicians').update({active}).eq('user_id',userId);
+  if(error)throw error;
+  await loadManagerTechnicians();
+  await loadWorkflowOrders();
+ }catch(error){
+  alert('تعذر تحديث حالة الفني: '+(error.message||'خطأ غير معروف'));
+  if(button){button.disabled=false;button.textContent=active?'إعادة تفعيل الفني':'إيقاف استقبال الطلبات';}
+ }
+}
+async function loadManagerCustomers(){
+ const root=$('managerCustomersList');if(!root||!activeAdmin())return;
+ root.innerHTML='<p class="small">جارٍ تحميل سجل العملاء والطلبات...</p>';
+ const {data,error}=await supabase.from('service_orders').select('*').order('created_at',{ascending:false}).limit(500);
+ if(error){root.textContent='تعذر تحميل سجل العملاء: '+error.message;return;}
+ const groups=new Map();
+ (data||[]).forEach(o=>{
+  const key=normalizeEgyptPhone(o.customer_phone);
+  if(!groups.has(key))groups.set(key,{name:o.customer_name,phone:o.customer_phone,orders:[]});
+  groups.get(key).orders.push(o);
+ });
+ if(!groups.size){root.textContent='لا توجد طلبات عملاء مسجلة حتى الآن.';return;}
+ root.innerHTML=[...groups.values()].map(customer=>{
+  const orders=customer.orders;
+  return '<article class="order-card"><div class="order-head"><b>'+esc(customer.name)+'</b><span class="pill">'+orders.length+' طلب</span></div><p>رقم الموبايل: '+esc(customer.phone)+'</p>'+orders.map(o=>'<div class="order-card"><b>'+esc(o.display_code)+' · '+esc(o.service_name)+'</b><p>وقت تسجيل الطلب: '+esc(new Date(o.created_at).toLocaleString('ar-EG'))+'<br>نوع الخدمة: '+esc(o.category)+'<br>العطل والتفاصيل: '+esc(o.details||'لم يذكر العميل تفاصيل إضافية')+'<br>العنوان: '+esc(o.address)+'<br>الموعد: '+(o.request_type==='scheduled'&&o.scheduled_for?esc(new Date(o.scheduled_for).toLocaleString('ar-EG')):'فوري')+'<br>السعر: '+(o.quoted_price==null?'لم يحدد':esc(o.quoted_price)+' جنيه')+'<br>حالة الطلب: '+esc(STATUS_AR[o.status]||o.status)+'</p><button class="btn alt" data-customer-order-chat="'+esc(o.id)+'" data-code="'+esc(o.display_code)+'">فتح شات الطلب</button></div>').join('')+'</article>';
+ }).join('');
+ root.querySelectorAll('[data-customer-order-chat]').forEach(b=>b.addEventListener('click',()=>openManagerChat(b.dataset.customerOrderChat,b.dataset.code)));
 }
 function activeAdmin(){return Boolean(window.__elmagikWorkflowAdmin);}
 async function setManagerStatus(id,status) {
