@@ -138,8 +138,8 @@ $('technicianApplicationForm').addEventListener('submit',async e=>{
   let idFrontPath=null,idBackPath=null;
   const uploaded=[];
   try{
-   if(idFront){idFrontPath=session.user.id+'/image-'+stamp+'-1.'+ext(idFront);const r=await bucket.upload(idFrontPath,idFront,{contentType:idFront.type||undefined,upsert:false});if(r.error)throw new Error('تعذر رفع الصورة الأولى: '+r.error.message);uploaded.push(idFrontPath);}
-   if(idBack){idBackPath=session.user.id+'/image-'+stamp+'-2.'+ext(idBack);const r=await bucket.upload(idBackPath,idBack,{contentType:idBack.type||undefined,upsert:false});if(r.error)throw new Error('تعذر رفع الصورة الإضافية: '+r.error.message);uploaded.push(idBackPath);}
+   if(idFront){idFrontPath=session.user.id+'/front-'+stamp+'.'+ext(idFront);const r=await bucket.upload(idFrontPath,idFront,{contentType:idFront.type||undefined,upsert:false});if(r.error)throw new Error('تعذر رفع الصورة الأولى: '+r.error.message);uploaded.push(idFrontPath);}
+   if(idBack){idBackPath=session.user.id+'/back-'+stamp+'.'+ext(idBack);const r=await bucket.upload(idBackPath,idBack,{contentType:idBack.type||undefined,upsert:false});if(r.error)throw new Error('تعذر رفع الصورة الإضافية: '+r.error.message);uploaded.push(idBackPath);}
    const payload={user_id:session.user.id,display_name:$('joinName').value.trim(),email,phone:$('joinPhone').value.trim(),governorate:$('joinGovernorate').value.trim(),area:$('joinArea').value.trim(),specialties,years_experience:experience,notes:$('joinNotes').value.trim()||null,id_front_path:idFrontPath,id_back_path:idBackPath,status:'pending'};
    const {error}=await db.from('technician_applications').insert(payload);
    if(error)throw error;
