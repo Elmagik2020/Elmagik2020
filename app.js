@@ -162,15 +162,46 @@ $('joinForgotPasswordBtn').addEventListener('click',async()=>{
  }catch(err){showMessage('joinMessage','تعذر إرسال رابط الاستعادة: '+(err.message||'حاول مرة أخرى بعد قليل.'),'err');}
  finally{btn.disabled=false;btn.textContent='لدي حساب بالفعل / نسيت كلمة المرور';}
 });
-function watchTechnicianApplications(){
+let technicianApplicationPoll=null;
+let lastTechnicianApplicationSeenAt=null;
+function notifyNewTechnicianApplication(application){
+ if(activeRole!=='admin'||!application)return;
+ const name=application.display_name||'فني جديد';
+ showMessage('managerMessage','🔔 وصل طلب انضمام جديد من '+name+' — افتح قسم «طلبات الفنيين» لمراجعته.','ok');
+ loadManagerApplications();
+}
+async function pollTechnicianApplications(){
+ if(activeRole!=='admin')return;
+ try{
+  let query=db.from('technician_applications').select('id,display_name,created_at').order('created_at',{ascending:true}).limit(25);
+  if(lastTechnicianApplicationSeenAt)query=query.gt('created_at',lastTechnicianApplicationSeenAt);
+  const {data,error}=await query;
+  if(error)throw error;
+  if(!data?.length)return;
+  lastTechnicianApplicationSeenAt=data[data.length-1].created_at;
+  data.forEach(notifyNewTechnicianApplication);
+ }catch(error){
+  console.warn('Technician application notification polling failed:',error);
+ }
+}
+async function watchTechnicianApplications(){
  if(technicianApplicationsChannel)return;
+ const {data:latest,error}=await db.from('technician_applications').select('created_at').order('created_at',{ascending:false}).limit(1);
+ if(!error&&latest?.[0])lastTechnicianApplicationSeenAt=latest[0].created_at;
  technicianApplicationsChannel=db.channel('elmagik-manager-technician-applications')
-  .on('postgres_changes',{event:'INSERT',schema:'public',table:'technician_applications'},async payload=>{
-   if(activeRole!=='admin')return;
-   const name=payload.new?.display_name||'فني جديد';
-   showMessage('managerMessage','🔔 وصل طلب انضمام جديد من '+name+' — افتح قسم «طلبات الفنيين» لمراجعته.','ok');
-   await loadManagerApplications();
-  }).subscribe();
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'technician_applications'},payload=>{
+   const createdAt=payload.new?.created_at;
+   if(createdAt&&lastTechnicianApplicationSeenAt&&createdAt<=lastTechnicianApplicationSeenAt)return;
+   if(createdAt)lastTechnicianApplicationSeenAt=createdAt;
+   notifyNewTechnicianApplication(payload.new);
+  })
+  .subscribe((status,error)=>{
+   if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){
+    showMessage('managerMessage','تعذر الاتصال الفوري بإشعارات الفنيين؛ تم تفعيل الفحص الاحتياطي التلقائي.','err');
+    console.warn('Technician Realtime status:',status,error);
+   }
+  });
+ if(!technicianApplicationPoll)technicianApplicationPoll=setInterval(pollTechnicianApplications,15000);
 }
 async function login(email,password,messageId,requestedRole){
  const {data,error}=await db.auth.signInWithPassword({email:email.trim(),password});
